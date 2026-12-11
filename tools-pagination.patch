@@ -1,0 +1,53 @@
+--- a/python/composio/core/models/tools.py
++++ b/python/composio/core/models/tools.py
+@@ -480,26 +480,41 @@
+         tools_list = []
+         if tools is not None:
+             if len(tools):
+-                tools_list.extend(
+-                    self._client.tools.list(
+-                        tool_slugs=",".join(tools),
+-                        toolkit_versions=none_to_omit(self._toolkit_versions),
+-                    ).items
+-                )
++                tools_list.extend(self._list_all_tools(tool_slugs=",".join(tools)))
+ 
+         # Search tools by toolkit slugs and search term
+         if toolkits is not None or search is not None:
+             tools_list.extend(
+-                self._client.tools.list(
++                self._list_all_tools(
+                     toolkit_slug=none_to_omit(",".join(toolkits) if toolkits else None),
+                     query=none_to_omit(search),
+                     scopes=scopes,
+                     limit=limit,
+-                    toolkit_versions=none_to_omit(self._toolkit_versions),
+-                ).items
++                )
+             )
+         return [_normalize_tool(tool) for tool in tools_list]
+ 
++    def _list_all_tools(self, **filters: t.Any) -> list:
++        """
++        Page through the tools listing until the API stops handing back a cursor.
++
++        The listing endpoint returns one page at a time, so a single call answers
++        with the first page only: asking for 50 tool slugs used to return 20 and
++        say nothing about the rest.
++        """
++        items: list = []
++        cursor: t.Optional[str] = None
++        while True:
++            page = self._client.tools.list(
++                cursor=none_to_omit(cursor),
++                toolkit_versions=none_to_omit(self._toolkit_versions),
++                **filters,
++            )
++            items.extend(page.items)
++            cursor = getattr(page, "next_cursor", None)
++            if not cursor:
++                return items
++
+     def get_raw_tool_router_meta_tools(
+         self,
+         session_id: str,
